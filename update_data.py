@@ -99,7 +99,7 @@ def update():
     print(f"[{datetime.now().isoformat()}] Starting Opinet data update...")
     
     if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
+        with open(DATA_FILE, "r", encoding="utf-8-sig") as f:
             data = json.load(f)
     else:
         data = {

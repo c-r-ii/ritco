@@ -12,7 +12,6 @@ let currentModalFormat = 'format-post';
 // DOM Elements
 const lastUpdatedText = document.getElementById('lastUpdatedText');
 const themeToggleBtn = document.getElementById('themeToggleBtn');
-const quickCopyLatestBtn = document.getElementById('quickCopyLatestBtn');
 
 // KPI elements
 const kpiGasolinePrice = document.getElementById('kpiGasolinePrice');
@@ -92,13 +91,7 @@ function setupEventListeners() {
   // Theme Toggle
   themeToggleBtn.addEventListener('click', toggleTheme);
 
-  // Quick Copy Latest Month
-  quickCopyLatestBtn.addEventListener('click', () => {
-    if (fuelData.length > 0) {
-      const latest = fuelData[fuelData.length - 1];
-      openCopyModal(latest);
-    }
-  });
+  // Quick Copy Latest Month (Removed)
 
   // Year Filter Buttons
   yearFilterGroup.addEventListener('click', (e) => {
@@ -183,10 +176,10 @@ function renderKPIs() {
   latestMonthDieselTag.textContent = monthLabel;
   latestMonthLpgTag.textContent = monthLabel;
 
-  // Prices
-  kpiGasolinePrice.textContent = latest.gasoline.toLocaleString('ko-KR', { minimumFractionDigits: 2 });
-  kpiDieselPrice.textContent = latest.diesel.toLocaleString('ko-KR', { minimumFractionDigits: 2 });
-  kpiLpgPrice.textContent = latest.lpg.toLocaleString('ko-KR', { minimumFractionDigits: 2 });
+  // Prices (엑셀 INT() 기준 소수점 버림)
+  kpiGasolinePrice.textContent = Math.floor(latest.gasoline).toLocaleString('ko-KR');
+  kpiDieselPrice.textContent = Math.floor(latest.diesel).toLocaleString('ko-KR');
+  kpiLpgPrice.textContent = Math.floor(latest.lpg).toLocaleString('ko-KR');
 
   // Calculate MoM Changes
   renderChangeBadge(kpiGasolineChange, latest.gasoline, prev ? prev.gasoline : null);
@@ -508,12 +501,12 @@ function exportToCsv() {
 
 // Theme Toggle
 function initTheme() {
-  const saved = localStorage.getItem('app-theme') || 'dark';
+  const saved = localStorage.getItem('app-theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
 }
 
 function toggleTheme() {
-  const current = document.documentElement.getAttribute('data-theme');
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
   const next = current === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('app-theme', next);

@@ -4,7 +4,9 @@ on:
   schedule:
     # 매월 1일 한국 시간 오전 9시 (UTC 00:00) 자동 실행
     - cron: '0 0 1 * *'
-  workflow_dispatch: # 수동으로 즉시 실행 버튼 지원
+    # 오피넷 집계 지연 대비 보조 실행: 한국 시간 오전 10시 (UTC 01:00)
+    - cron: '0 1 1 * *'
+  workflow_dispatch: # GitHub 웹 UI에서 수동 즉시 실행 지원
 
 permissions:
   contents: write
