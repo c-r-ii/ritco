@@ -2,10 +2,10 @@ name: Opinet Monthly Fuel Auto Updater
 
 on:
   schedule:
-    # 매월 1일 한국 시간 오전 7시 14분 (전날 UTC 22:14) 자동 실행
-    - cron: '14 22 28-31 * *'
-    # 오피넷 집계 지연 대비 보조 실행: 매월 1일 한국 시간 오전 10시 23분 (UTC 01:23)
-    - cron: '23 1 1 * *'
+    # 매월 1일(공휴일이면 다음 영업일) 한국 시간 오전 7시 14분 (전날 UTC 22:14) 자동 실행
+    - cron: '14 22 1-7,28-31 * *'
+    # 오피넷 집계 지연 대비 보조 실행: 한국 시간 오전 10시 23분 (UTC 01:23)
+    - cron: '23 1 1-10 * *'
   workflow_dispatch: # GitHub 웹 UI에서 수동 즉시 실행 지원
 
 permissions:
@@ -19,35 +19,70 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check KST 1st Day
-        id: check
+      - name: Check KST Day Window
+        id: check_day
         run: |
           KST_DAY=$(TZ=Asia/Seoul date +%d)
           echo "Current KST time: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
-          if [ "${{ github.event_name }}" != "schedule" ] || [ "$KST_DAY" = "01" ]; then
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            echo "in_window=true" >> "$GITHUB_OUTPUT"
+          elif [ "$((10#$KST_DAY))" -le 10 ]; then
+            echo "manual=false" >> "$GITHUB_OUTPUT"
+            echo "in_window=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Skipping: KST day is $KST_DAY (only runs on KST 1st)."
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: KST day is $KST_DAY (outside 01-10 window)."
+            echo "manual=false" >> "$GITHUB_OUTPUT"
+            echo "in_window=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Checkout Repository
-        if: steps.check.outputs.should_run == 'true'
-        uses: actions/checkout@v4
-
       - name: Set up Python
-        if: steps.check.outputs.should_run == 'true'
+        if: steps.check_day.outputs.in_window == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
+      - name: Check Korean Holiday & Target Execution Date
+        id: check_target
+        if: steps.check_day.outputs.in_window == 'true' && steps.check_day.outputs.manual == 'false'
+        run: |
+          pip install -q holidays
+          python - << 'EOF'
+          import os
+          from datetime import date, datetime, timedelta, timezone
+          import holidays
+
+          KST = timezone(timedelta(hours=9))
+          today = datetime.now(KST).date()
+          kr_holidays = holidays.country_holidays("KR", years=[today.year])
+
+          first_day = date(today.year, today.month, 1)
+          target = first_day
+          if target in kr_holidays:
+              target += timedelta(days=1)
+              while target.weekday() >= 5 or target in kr_holidays:
+                  target += timedelta(days=1)
+
+          should_run = (today == target)
+          print(
+              f"Today(KST)={today}, 1stHoliday={kr_holidays.get(first_day)}, "
+              f"TargetDate={target}, should_run={should_run}"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"should_run={'true' if should_run else 'false'}\n")
+          EOF
+
+      - name: Checkout Repository
+        if: steps.check_day.outputs.manual == 'true' || steps.check_target.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+
       - name: Run Update Script
-        if: steps.check.outputs.should_run == 'true'
+        if: steps.check_day.outputs.manual == 'true' || steps.check_target.outputs.should_run == 'true'
         run: |
           python update_data.py
 
       - name: Commit and Push Changes
-        if: steps.check.outputs.should_run == 'true'
+        if: steps.check_day.outputs.manual == 'true' || steps.check_target.outputs.should_run == 'true'
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
