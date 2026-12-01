@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-11-02 09:09:40",
+  "last_updated": "2026-12-01 09:25:22",
   "region": "서울특별시",
   "unit": "원/L (VAT 포함)",
   "source": "한국석유공사 오피넷 (Opinet)",
@@ -309,6 +309,15 @@
       "gasoline": 1902.4,
       "diesel": 1884.88,
       "lpg": 1203.03
+    },
+    {
+      "period": "2026.11",
+      "display_name": "2026.11 평균가격",
+      "year": 2026,
+      "month": 11,
+      "gasoline": 1899.49,
+      "diesel": 1881.74,
+      "lpg": 1238.03
     }
   ]
 }
