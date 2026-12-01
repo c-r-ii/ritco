@@ -11,7 +11,9 @@ import ssl
 import re
 import json
 import os
-from datetime import datetime, date, timedelta
+from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -96,7 +98,8 @@ def fetch_month_price(year, month):
     return None
 
 def update():
-    print(f"[{datetime.now().isoformat()}] Starting Opinet data update...")
+    now_kst = datetime.now(KST)
+    print(f"[{now_kst.isoformat()}] Starting Opinet data update...")
     
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, "r", encoding="utf-8-sig") as f:
@@ -111,8 +114,8 @@ def update():
 
     history_dict = {item["period"]: item for item in data.get("history", [])}
     
-    # Calculate previous month
-    today = date.today()
+    # Calculate previous month in KST (UTC 22:14 on last day == KST 07:14 on 1st)
+    today = now_kst.date()
     first_of_this_month = today.replace(day=1)
     last_of_prev_month = first_of_this_month - timedelta(days=1)
     
@@ -122,19 +125,28 @@ def update():
     print(f"Target previous month to check: {target_year}.{target_month:02d}")
     
     rec = fetch_month_price(target_year, target_month)
+    changed = False
     if rec:
         period_key = rec["period"]
-        if period_key in history_dict:
-            print(f"Updating existing record for {period_key}: {rec}")
+        if history_dict.get(period_key) == rec:
+            print(f"Record for {period_key} is already up-to-date. Skipping write.")
         else:
-            print(f"Adding new month record for {period_key}: {rec}")
-        history_dict[period_key] = rec
+            if period_key in history_dict:
+                print(f"Updating existing record for {period_key}: {rec}")
+            else:
+                print(f"Adding new month record for {period_key}: {rec}")
+            history_dict[period_key] = rec
+            changed = True
     else:
         print(f"Could not retrieve full data for {target_year}.{target_month:02d} yet.")
 
+    if not changed and os.path.exists(DATA_FILE):
+        print(f"No changes to {DATA_FILE}. Total records: {len(history_dict)}")
+        return
+
     sorted_history = sorted(list(history_dict.values()), key=lambda x: x["period"])
     data["history"] = sorted_history
-    data["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data["last_updated"] = now_kst.strftime("%Y-%m-%d %H:%M:%S")
 
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)

@@ -2,35 +2,54 @@ name: Opinet Monthly Fuel Auto Updater
 
 on:
   schedule:
-    # 매월 1일 한국 시간 오전 9시 (UTC 00:00) 자동 실행
-    - cron: '0 0 1 * *'
-    # 오피넷 집계 지연 대비 보조 실행: 한국 시간 오전 10시 (UTC 01:00)
-    - cron: '0 1 1 * *'
+    # 매월 1일 한국 시간 오전 7시 14분 (전날 UTC 22:14) 자동 실행
+    - cron: '14 22 28-31 * *'
+    # 오피넷 집계 지연 대비 보조 실행: 매월 1일 한국 시간 오전 10시 23분 (UTC 01:23)
+    - cron: '23 1 1 * *'
   workflow_dispatch: # GitHub 웹 UI에서 수동 즉시 실행 지원
 
 permissions:
   contents: write
+
+env:
+  TZ: Asia/Seoul
 
 jobs:
   update-fuel-data:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check KST 1st Day
+        id: check
+        run: |
+          KST_DAY=$(TZ=Asia/Seoul date +%d)
+          echo "Current KST time: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "$KST_DAY" = "01" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping: KST day is $KST_DAY (only runs on KST 1st)."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout Repository
+        if: steps.check.outputs.should_run == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.check.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
       - name: Run Update Script
+        if: steps.check.outputs.should_run == 'true'
         run: |
           python update_data.py
 
       - name: Commit and Push Changes
+        if: steps.check.outputs.should_run == 'true'
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action Bot"
           git add data.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto update fuel data for $(date +'%Y-%m')" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto update fuel data for $(TZ=Asia/Seoul date +'%Y-%m')" && git push)
